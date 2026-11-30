@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Air Writing Recognition</title>
+    <!-- We will use Phosphor Icons for a clean, modern icon set instead of FontAwesome -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='modern.css') }}">
+</head>
+<body>
+    <h1 class="main-title">Air Writing Recognition</h1>
+    
+    <div class="container">
+        <!-- Left Panel: Camera Feed -->
+        <div class="glass-card">
+            <div class="camera-container">
+                <img src="{{ url_for('video_feed') }}" class="camera-feed" alt="Camera Feed">
+            </div>
+            
+            <div class="controls-group">
+                <button class="btn btn-danger" onclick="clearCanvas()">
+                    <i class="ph ph-trash"></i> Clear Canvas
+                </button>
+                <form action="{{ url_for('refresh_camera') }}" method="post" style="display: inline;">
+                    <button type="submit" class="btn">
+                        <i class="ph ph-arrows-clockwise"></i> Refresh Camera
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Right Panel: Recognition & Captcha -->
+        <div class="glass-card">
+            <div class="recognition-display">
+                <div class="recognition-title">Recognized Number</div>
+                <div class="char-badge" id="recognized-char">
+                    {{ recognized_char if recognized_char else '-' }}
+                </div>
+            </div>
+            
+            <div class="captcha-section">
+                <div class="captcha-header">
+                    <span>Security Verification</span>
+                    <button class="btn" style="padding: 6px 12px; font-size: 0.9rem;" onclick="refreshCaptcha()">
+                        <i class="ph ph-arrows-clockwise"></i> New
+                    </button>
+                </div>
+                
+                <div class="captcha-image-wrapper">
+                    <img id="captcha-img" src="{{ captcha_img }}" alt="CAPTCHA Challenge">
+                </div>
+                
+                <div class="captcha-input-group">
+                    <input type="text" id="captcha-input" class="captcha-input" placeholder="Enter 6-digit number..." maxlength="6">
+                    <button class="btn btn-danger" onclick="backspaceCaptcha()" title="Remove last character" style="padding: 12px;">
+                        <i class="ph ph-backspace"></i>
+                    </button>
+                    <button class="btn btn-danger" onclick="clearCaptchaInput()" title="Clear all" style="padding: 12px;">
+                        <i class="ph ph-x"></i>
+                    </button>
+                    <button class="btn btn-primary" onclick="verifyCaptcha()">
+                        Verify <i class="ph ph-check-circle"></i>
+                    </button>
+                </div>
+                
+                <div id="captcha-message"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let lastAppendedChar = '-';
+        // Poll for recognized character automatically
+        setInterval(async () => {
+            try {
+                const res = await fetch('{{ url_for("get_recognized_char") }}');
+                const data = await res.json();
+                
+                const charEl = document.getElementById('recognized-char');
+                if (data.recognized_char && data.recognized_char !== 'None' && data.recognized_char !== '') {
+                    charEl.textContent = data.recognized_char;
+                    if (data.recognized_char !== lastAppendedChar && data.recognized_char !== '-') {
+                        const inputEl = document.getElementById('captcha-input');
+                        if (inputEl.value.length < 6) {
+                            inputEl.value += data.recognized_char;
+                        }
+                        lastAppendedChar = data.recognized_char;
+                    } else if (data.recognized_char === '-') {
+                        lastAppendedChar = '-';
+                    }
+                } else {
+                    charEl.textContent = '-';
+                    lastAppendedChar = '-';
+                }
+            } catch (err) {
+                console.error("Failed to fetch character", err);
+            }
+        }, 800); // Check every 800ms for responsiveness without spamming
+
+        // Clear canvas endpoint
+        async function clearCanvas() {
+            try {
+                await fetch('{{ url_for("clear_canvas_route") }}', {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                document.getElementById('recognized-char').textContent = '-';
+            } catch (err) {
+                console.error("Failed to clear canvas", err);
+            }
+        }
+
+        // Refresh CAPTCHA endpoint
+        async function refreshCaptcha() {
+            try {
+                const res = await fetch('{{ url_for("refresh_captcha") }}', { method: 'POST' });
+                const data = await res.json();
+                if (data.success && data.captcha_img) {
+                    document.getElementById('captcha-img').src = data.captcha_img;
+                    document.getElementById('captcha-input').value = '';
+                    document.getElementById('captcha-message').textContent = '';
+                }
+            } catch (err) {
+                console.error("Failed to refresh CAPTCHA", err);
+            }
+        }
+
+        // Verify CAPTCHA endpoint
+        async function verifyCaptcha() {
+            const input = document.getElementById('captcha-input').value;
+            const msgEl = document.getElementById('captcha-message');
+            
+            if (!input || input.length !== 6) {
+                msgEl.textContent = 'Please enter exactly 6 digits.';
+                msgEl.className = 'text-danger';
+                return;
+            }
+            
+            try {
+                const res = await fetch('{{ url_for("verify_captcha") }}', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ captcha_input: input })
+                });
+                const data = await res.json();
+                
+                msgEl.textContent = data.message;
+                if (data.success) {
+                    msgEl.className = 'text-success';
+                    // Optional: refresh captcha after success
+                    setTimeout(refreshCaptcha, 2000);
+                } else {
+                    msgEl.className = 'text-danger';
+                }
+            } catch (err) {
+                console.error("Failed to verify CAPTCHA", err);
+                msgEl.textContent = 'Verification error.';
+                msgEl.className = 'text-danger';
+            }
+        }
+
+        // CAPTCHA Input Controls
+        function backspaceCaptcha() {
+            const input = document.getElementById('captcha-input');
+            input.value = input.value.slice(0, -1);
+        }
+
+        function clearCaptchaInput() {
+            document.getElementById('captcha-input').value = '';
+        }
+    </script>
+</body>
+</html>

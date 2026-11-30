@@ -1,0 +1,10 @@
+opencv-contrib-python==4.7.0.72
+keyboard==0.13.5
+mediapipe
+numpy>=1.23.0
+pygame>=2.1.0
+tensorflow>=2.5.0
+flask==2.1.0
+Pillow
+matplotlib>=3.5.0
+scikit-learn>=1.0.0
